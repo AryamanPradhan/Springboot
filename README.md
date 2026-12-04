@@ -1,73 +1,90 @@
-# E-commerce Backend
+# E-Commerce Backend (Spring Boot)
 
-A REST API for products and categories, built with Spring Boot, Spring Data JPA and PostgreSQL.
+This is a backend for an e-commerce app that I built while learning Spring Boot. It has products, categories and users, with login using JWT.
 
-## Tech stack
+## What it does
+
+- Add, view, update and delete products and categories
+- Filter products by category and price, with pagination
+- Register users (passwords are hashed with BCrypt)
+- Login and get a JWT token
+- Two roles: USER and ADMIN. Anyone can view products, but only an ADMIN can add, edit or delete them
+
+## Tech used
+
 - Java 21
-- Spring Boot 4.2
-- Spring Web, Spring Data JPA, Hibernate
+- Spring Boot
+- Spring Data JPA / Hibernate
 - PostgreSQL
-- Bean Validation and Lombok
+- Spring Security + JWT
+- Maven
 
-## Features
-- Create, read, update and delete products
-- Create and list categories
-- Link products to a category
-- Filter products by category and price range
-- Pagination and sorting
-- Validation errors and "not found" responses in one JSON format
+## Project structure
 
-## Setup
-
-### 1. Create the database
-```sql
-CREATE DATABASE ecommerce_db;
+```
+com.ecommerce.ecom
+├── controller   - handles the API requests
+├── service      - business logic
+├── repository   - talks to the database
+├── entity       - database tables (Product, Category, User)
+├── dto          - request and response objects
+├── exception    - error handling
+├── security     - security config and JWT filter
+└── config       - other config
 ```
 
-### 2. Set environment variables
-| Variable | Example |
-|---|---|
-| `DB_PASSWORD` | your PostgreSQL password |
+The flow is: Controller -> Service -> Repository -> Database
 
-### 3. Run
-```
-./mvnw spring-boot:run
-```
-The app starts on port 8081 (set in `application.properties`).
+## API endpoints
 
-## Endpoints
+| Method | URL | Who can use it |
+|---|---|---|
+| POST | /users | anyone (register) |
+| POST | /auth/login | anyone (returns token) |
+| GET | /products | anyone |
+| GET | /products/{id} | anyone |
+| POST | /products | admin only |
+| PUT | /products/{id} | admin only |
+| DELETE | /products/{id} | admin only |
+| GET | /categories | anyone |
+| POST / PUT / DELETE | /categories | admin only |
 
-| Method | URL | Description | Success |
-|---|---|---|---|
-| GET | /products | List products (filters, paging, sort) | 200 |
-| GET | /products/{id} | Get one product | 200 |
-| POST | /products | Create a product | 201 |
-| PUT | /products/{id} | Update a product | 200 |
-| DELETE | /products/{id} | Delete a product | 204 |
-| GET | /categories | List categories | 200 |
-| POST | /categories | Create a category | 201 |
+Products can be filtered like this:
+`/products?categoryId=1&minPrice=100&maxPrice=5000&page=0&size=5`
 
-### Query examples
-```
-GET /products?categoryId=1&minPrice=500&maxPrice=3000&page=0&size=5&sort=price,desc
-```
+## How login works
 
-### Sample request
-```json
-POST /products
-{
-  "name": "Keyboard",
-  "price": 1499.99,
-  "stock": 10,
-  "categoryId": 1
-}
-```
+1. Register with `POST /users`
+2. Login with `POST /auth/login` and you get a token back
+3. Send the token with your requests in the header:
+   `Authorization: Bearer <token>`
 
-## Error format
-```json
-{
-  "timestamp": "2026-12-04T10:00:00",
-  "status": 404,
-  "message": "Product not found with id 99"
-}
-```
+If there is no token you get 401. If you are a normal user trying an admin action you get 403.
+
+## How to run it
+
+1. Install JDK 21 and PostgreSQL
+2. Create a database called `ecommerce_db`
+3. Set these two environment variables:
+   - `DB_PASSWORD` - your PostgreSQL password
+   - `JWT_SECRET` - any random string, at least 32 characters
+4. Run the app:
+   ```
+   ./mvnw spring-boot:run
+   ```
+5. It runs on http://localhost:8081
+
+## What I learned
+
+- How the controller, service and repository layers work together
+- Using JPA and Hibernate with PostgreSQL
+- Validation and global error handling
+- Password hashing and JWT authentication
+- Role based access with Spring Security
+
+## Things I want to add next
+
+- Cart and orders
+- Swagger docs
+- Tests
+- Deploy it online
