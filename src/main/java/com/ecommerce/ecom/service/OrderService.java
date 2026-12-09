@@ -2,10 +2,7 @@ package com.ecommerce.ecom.service;
 
 import com.ecommerce.ecom.dto.OrderItemResponse;
 import com.ecommerce.ecom.dto.OrderResponse;
-import com.ecommerce.ecom.entity.Cart;
-import com.ecommerce.ecom.entity.Order;
-import com.ecommerce.ecom.entity.OrderItem;
-import com.ecommerce.ecom.entity.Product;
+import com.ecommerce.ecom.entity.*;
 import com.ecommerce.ecom.exception.ResourceNotFoundException;
 import com.ecommerce.ecom.repository.CartRepository;
 import com.ecommerce.ecom.repository.OrderRepository;
@@ -65,12 +62,31 @@ public OrderResponse checkout(String email){
     return toResponse(saved);
 }
 
-@Transactional(readOnly = true)
-public List<OrderResponse> getOrders(String email){
-    return orderRepository.findByUserEmailOrderByCreatedAtDesc(email)
-            .stream().map(this::toResponse).toList();
-}
+    @Transactional
+    public OrderResponse updateStatus(Long id, String status) {
+        Order order = orderRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
+        order.setStatus(parseStatus(status));
+        return toResponse(order);
+    }
 
+    private OrderStatus parseStatus(String status) {
+        try {
+            return OrderStatus.valueOf(status.trim().toUpperCase());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Invalid status '" + status + "'. Allowed: "
+                    + java.util.Arrays.toString(OrderStatus.values()));
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public List<OrderResponse> getOrders(String email, String status) {
+        OrderStatus wanted = (status == null || status.isBlank()) ? null : parseStatus(status);
+        return orderRepository.findByUserEmailOrderByCreatedAtDesc(email).stream()
+                .filter(o -> wanted == null || o.getStatus() == wanted)
+                .map(this::toResponse)
+                .toList();
+    }
 @Transactional(readOnly = true)
     public OrderResponse getOrder(String email, Long id){
     return  orderRepository.findByIdAndUserEmail(id,email)
