@@ -27,4 +27,20 @@ public class CartController {
         return cartService.addItem(auth.getName(), request);
 
     }
+
+    @PutMapping("/items")
+    public CartResponse updateItem(Authentication auth,
+                                   @Valid @RequestBody CartItemRequest request) {
+        return cartService.updateItem(auth.getName(), request);
+    }
+
+    @DeleteMapping("/items/{productId}")
+    public CartResponse removeItem(Authentication auth, @PathVariable Long productId) {
+        return cartService.removeItem(auth.getName(), productId);
+    }
+
+    @DeleteMapping
+    public CartResponse clearCart(Authentication auth) {
+        return cartService.clearCart(auth.getName());
+    }
 }

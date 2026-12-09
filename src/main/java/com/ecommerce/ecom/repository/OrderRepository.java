@@ -1,0 +1,14 @@
+package com.ecommerce.ecom.repository;
+
+import com.ecommerce.ecom.entity.Order;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import java.util.List;
+import java.util.Optional;
+
+public interface OrderRepository extends JpaRepository {
+    List<Order> findByUserEmailOrderByCreatedDesc(String email);
+    Optional<Order> findByIdAndUserEmail(Long id,String email);
+
+
+}

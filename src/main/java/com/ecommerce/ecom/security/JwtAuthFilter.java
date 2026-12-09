@@ -2,6 +2,7 @@ package com.ecommerce.ecom.security;
 
 import com.ecommerce.ecom.service.JwtService;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -42,11 +43,21 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 var auth = new UsernamePasswordAuthenticationToken(
                         email, null, List.of(new SimpleGrantedAuthority("ROLE_" + role)));
                 SecurityContextHolder.getContext().setAuthentication(auth);
+            } catch (ExpiredJwtException e) {
+                reject(request, "Token expired - please log in again");
             } catch (JwtException | IllegalArgumentException e) {
-                // invalid or expired token: leave the request unauthenticated
+                reject(request, "Invalid token (bad signature or format)");
             }
+        } else if (header != null) {
+            reject(request, "Authorization header must start with 'Bearer '");
         }
 
         chain.doFilter(request, response);
+    }
+
+    // Leave the request unauthenticated, but remember why so the 401 can explain it.
+    private void reject(HttpServletRequest request, String reason) {
+        logger.warn("JWT rejected for " + request.getRequestURI() + ": " + reason);
+        request.setAttribute("jwt.error", reason);
     }
 }

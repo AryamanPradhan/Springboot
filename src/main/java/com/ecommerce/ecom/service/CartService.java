@@ -68,6 +68,24 @@ public class CartService {
         return toResponse(cartRepository.save(cart));
     }
 
+    @Transactional
+    public CartResponse updateItem(String email, CartItemRequest request) {
+        Cart cart = getOrCreateCart(email);
+        var item = cart.getItems().stream()
+                .filter(i -> i.getProduct().getId().equals(request.productId()))
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Item not in cart"));
+        item.setQuantity(request.quantity());
+        return toResponse(cartRepository.save(cart));
+    }
+
+    @Transactional
+    public CartResponse clearCart(String email) {
+        Cart cart = getOrCreateCart(email);
+        cart.getItems().clear();
+        return toResponse(cartRepository.save(cart));
+    }
+
     private Cart getOrCreateCart(String email) {
         return cartRepository.findByUserEmail(email).orElseGet(() -> {
             User user = userRepository.findByEmail(email)

@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Ecom API Tester</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font: 14px/1.4 system-ui, sans-serif; margin: 0; background: #f4f5f7; color: #222; }
+  header { background: #1f2937; color: #fff; padding: 10px 16px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0 8px 0 0; }
+  header input { padding: 4px 6px; border-radius: 4px; border: 0; }
+  #baseUrl { width: 220px; }
+  #token { width: 320px; font-family: monospace; font-size: 12px; }
+  button { cursor: pointer; padding: 5px 12px; border: 0; border-radius: 4px; background: #2563eb; color: #fff; }
+  button.sec { background: #6b7280; }
+  main { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 16px; align-items: start; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .group { margin-bottom: 14px; }
+  .group h2 { font-size: 13px; text-transform: uppercase; color: #6b7280; margin: 0 0 6px; }
+  details { background: #fff; border-radius: 6px; margin-bottom: 6px; box-shadow: 0 1px 2px #0002; }
+  summary { padding: 8px 10px; cursor: pointer; display: flex; gap: 8px; align-items: center; }
+  .m { font: 700 11px monospace; padding: 2px 6px; border-radius: 3px; color: #fff; min-width: 52px; text-align: center; }
+  .GET { background: #16a34a; } .POST { background: #2563eb; } .PUT { background: #d97706; } .DELETE { background: #dc2626; }
+  .path { font-family: monospace; } .role { margin-left: auto; font-size: 11px; color: #6b7280; }
+  form { padding: 4px 10px 10px; display: grid; gap: 6px; }
+  label { display: grid; grid-template-columns: 110px 1fr; gap: 6px; align-items: center; font-size: 12px; }
+  label input { padding: 4px 6px; border: 1px solid #d1d5db; border-radius: 4px; }
+  .panel { position: sticky; top: 8px; background: #fff; border-radius: 6px; padding: 12px; box-shadow: 0 1px 2px #0002; }
+  #status { font-weight: 700; margin-bottom: 6px; }
+  .ok { color: #16a34a; } .bad { color: #dc2626; }
+  pre { background: #111827; color: #e5e7eb; padding: 10px; border-radius: 4px; overflow: auto; max-height: 55vh; margin: 0; white-space: pre-wrap; word-break: break-word; }
+  .hist { max-height: 160px; overflow: auto; font: 12px monospace; margin-top: 10px; }
+  .hist div { cursor: default; padding: 1px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Ecom API Tester</h1>
+  <label style="display:flex;gap:6px;color:#fff">Base URL <input id="baseUrl" value="http://localhost:8081"></label>
+  <label style="display:flex;gap:6px;color:#fff">Token <input id="token" placeholder="(login to fill)"></label>
+  <button class="sec" id="clearToken">Clear token</button>
+  <span id="who" style="font-size:12px"></span>
+</header>
+<main>
+  <section id="endpoints"></section>
+  <aside class="panel">
+    <div id="status">No request yet</div>
+    <pre id="out">Response will appear here.</pre>
+    <div class="hist" id="hist"></div>
+  </aside>
+</main>
+
+<script>
+// Each endpoint: where each field goes (path / query / body) and its type.
+const E = (m, p, role, fields = [], title = '') => ({ m, p, role, fields, title });
+const f = (name, where, type = 'text', extra = {}) => ({ name, where, type, ...extra });
+
+const GROUPS = {
+  'Auth & Users': [
+    E('POST', '/users', 'public', [f('name','body'), f('email','body','email'), f('password','body','password')], 'Register'),
+    E('POST', '/auth/login', 'public', [f('email','body','email',{value:'admin@ecom.com'}), f('password','body','password',{value:'admin123'})], 'Login (saves token)'),
+    E('GET', '/users/{id}', 'public', [f('id','path','number')]),
+  ],
+  'Categories': [
+    E('GET', '/categories', 'public'),
+    E('GET', '/categories/{id}', 'public', [f('id','path','number')]),
+    E('POST', '/categories', 'admin', [f('name','body')]),
+  ],
+  'Products': [
+    E('GET', '/products', 'public', [
+      f('categoryId','query','number'), f('minPrice','query','number'), f('maxPrice','query','number'),
+      f('page','query','number',{value:0}), f('size','query','number',{value:10}), f('sort','query','text',{placeholder:'e.g. price,desc'})]),
+    E('GET', '/products/{id}', 'public', [f('id','path','number')]),
+    E('POST', '/products', 'admin', [f('categoryId','body','number'), f('name','body'), f('price','body','number',{step:'0.01'}), f('stock','body','number',{value:0})]),
+    E('PUT', '/products/{id}', 'admin', [f('id','path','number'), f('categoryId','body','number'), f('name','body'), f('price','body','number',{step:'0.01'}), f('stock','body','number',{value:0})]),
+    E('DELETE', '/products/{id}', 'admin', [f('id','path','number')]),
+  ],
+  'Cart': [
+    E('GET', '/api/cart', 'logged in'),
+    E('POST', '/api/cart/items', 'logged in', [f('productId','body','number'), f('quantity','body','number',{value:1})]),
+  ],
+  'Custom request': [
+    E('CUSTOM', '', 'any', [f('method','meta','text',{value:'GET'}), f('path','meta','text',{value:'/products'}), f('body (JSON)','raw','text')], 'Anything else'),
+  ],
+};
+
+const $ = id => document.getElementById(id);
+const tokenEl = $('token'), baseEl = $('baseUrl');
+tokenEl.value = localStorage.getItem('tok') || '';
+baseEl.value = localStorage.getItem('base') || baseEl.value;
+tokenEl.oninput = () => { localStorage.setItem('tok', tokenEl.value); showWho(); };
+baseEl.oninput = () => localStorage.setItem('base', baseEl.value);
+$('clearToken').onclick = () => { tokenEl.value = ''; tokenEl.oninput(); };
+
+function showWho() {
+  try {
+    const p = JSON.parse(atob(tokenEl.value.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));
+    const exp = p.exp ? new Date(p.exp * 1000).toLocaleTimeString() : '?';
+    $('who').textContent = `${p.sub || ''} ${p.role ? '['+p.role+']' : ''} expires ${exp}`;
+  } catch { $('who').textContent = tokenEl.value ? '(token not decodable)' : 'not logged in'; }
+}
+showWho();
+
+// Build UI
+const root = $('endpoints');
+for (const [group, eps] of Object.entries(GROUPS)) {
+  const g = document.createElement('div'); g.className = 'group';
+  g.innerHTML = `<h2>${group}</h2>`;
+  for (const ep of eps) g.appendChild(render(ep));
+  root.appendChild(g);
+}
+
+function render(ep) {
+  const d = document.createElement('details');
+  const s = document.createElement('summary');
+  s.innerHTML = `<span class="m ${ep.m === 'CUSTOM' ? 'POST' : ep.m}">${ep.m === 'CUSTOM' ? 'ANY' : ep.m}</span>
+    <span class="path">${ep.p || 'custom'}</span><span>${ep.title ? '– ' + ep.title : ''}</span><span class="role">${ep.role}</span>`;
+  d.appendChild(s);
+  const form = document.createElement('form');
+  for (const fld of ep.fields) {
+    const l = document.createElement('label');
+    l.textContent = fld.name;
+    const i = document.createElement('input');
+    i.name = fld.name; i.type = fld.type === 'number' ? 'number' : (fld.type || 'text');
+    if (fld.step) i.step = fld.step;
+    if (fld.value !== undefined) i.value = fld.value;
+    if (fld.placeholder) i.placeholder = fld.placeholder;
+    l.appendChild(i); form.appendChild(l);
+  }
+  const b = document.createElement('button'); b.textContent = 'Send'; b.type = 'submit';
+  form.appendChild(b);
+  form.onsubmit = e => { e.preventDefault(); send(ep, form); };
+  d.appendChild(form);
+  return d;
+}
+
+async function send(ep, form) {
+  let method = ep.m, path = ep.p, bodyStr = null;
+  const query = new URLSearchParams(), body = {};
+  const val = n => form.elements[n]?.value.trim();
+
+  if (ep.m === 'CUSTOM') {
+    method = (val('method') || 'GET').toUpperCase();
+    path = val('path');
+    bodyStr = val('body (JSON)') || null;
+  } else {
+    for (const fld of ep.fields) {
+      const v = val(fld.name);
+      if (v === '' || v === undefined) continue;
+      const parsed = fld.type === 'number' ? Number(v) : v;
+      if (fld.where === 'path') path = path.replace(`{${fld.name}}`, encodeURIComponent(v));
+      else if (fld.where === 'query') query.set(fld.name, v);
+      else body[fld.name] = parsed;
+    }
+    if (path.includes('{')) return show(0, 'Fill in the path parameter first', '');
+    if (Object.keys(body).length) bodyStr = JSON.stringify(body);
+  }
+  const qs = query.toString();
+  const url = baseEl.value.replace(/\/$/, '') + path + (qs ? '?' + qs : '');
+  const headers = {};
+  if (bodyStr) headers['Content-Type'] = 'application/json';
+  if (tokenEl.value.trim()) headers['Authorization'] = 'Bearer ' + tokenEl.value.trim();
+
+  const t0 = performance.now();
+  try {
+    const res = await fetch(url, { method, headers, body: bodyStr });
+    const text = await res.text();
+    let pretty = text;
+    try { pretty = JSON.stringify(JSON.parse(text), null, 2); } catch {}
+    if (ep.p === '/auth/login' && res.ok) {
+      try { tokenEl.value = JSON.parse(text).token; tokenEl.oninput(); } catch {}
+    }
+    show(res.status, `${res.status} ${res.statusText} · ${Math.round(performance.now() - t0)} ms`, pretty || '(empty body)', `${method} ${path}${qs ? '?' + qs : ''}`);
+  } catch (err) {
+    show(0, 'Network error', `${err.message}\n\nIs the backend running at ${baseEl.value}? Is CORS enabled in SecurityConfig?`, `${method} ${path}`);
+  }
+}
+
+function show(code, status, text, label) {
+  const ok = code >= 200 && code < 300;
+  $('status').className = ok ? 'ok' : 'bad';
+  $('status').textContent = status;
+  $('out').textContent = text;
+  if (label) {
+    const h = document.createElement('div');
+    h.className = ok ? 'ok' : 'bad';
+    h.textContent = `${new Date().toLocaleTimeString()} ${code || 'ERR'} ${label}`;
+    $('hist').prepend(h);
+  }
+}
+</script>
+</body>
+</html>
