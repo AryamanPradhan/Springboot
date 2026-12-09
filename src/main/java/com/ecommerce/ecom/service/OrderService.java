@@ -67,7 +67,7 @@ public OrderResponse checkout(String email){
 
 @Transactional(readOnly = true)
 public List<OrderResponse> getOrders(String email){
-    return orderRepository.findByUserEmailOrderByCreatedDesc(email)
+    return orderRepository.findByUserEmailOrderByCreatedAtDesc(email)
             .stream().map(this::toResponse).toList();
 }
 
